@@ -125,6 +125,9 @@
   .song-why{font-size:13px;color:var(--text);margin-top:8px;line-height:1.6}
   .music-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
   .music-btns .btn{justify-content:center;padding:9px 12px}
+  .am-web{align-self:flex-end;font-size:11px;color:var(--sub);text-decoration:none;margin-top:6px}
+  .am-web:hover{color:var(--accent)}
+  .am-web[hidden]{display:none}
   .btn.am{color:#8A5A66;background:#EBDFE2}
   .wx.main{font-weight:500}
   .wx-sub{display:flex;gap:16px;margin-top:auto;padding-top:10px}
@@ -264,6 +267,7 @@
           <a class="btn" id="songYT" href="https://www.youtube.com/results?search_query=Seasons+of+Love+Rent+original+cast" target="_blank" rel="noopener noreferrer">▶ YouTube</a>
           <a class="btn am" id="songAM" href="https://music.apple.com/kr/search?term=Seasons%20of%20Love%20Rent" target="_blank" rel="noopener noreferrer">♪ Apple Music</a>
         </div>
+        <a class="am-web" id="songAMWeb" href="https://music.apple.com/kr/search?term=Seasons%20of%20Love%20Rent" target="_blank" rel="noopener noreferrer" hidden>Apple Music 웹에서 열기 ↗</a>
         <!--MUSIC-END-->
       </div>
 
@@ -782,23 +786,26 @@
      아이폰 Music 앱은 검색 주소를 받으면 검색어 없이 앱만 열리므로, 곡 페이지 주소를 최대한 찾아 둠 */
   const fold=t=>String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
   const norm=t=>fold(t).replace(/\(.*?\)|\[.*?\]|〈.*?〉/g,' ').replace(/[^a-z0-9가-힣]+/g,' ').trim();
-  const words=t=>fold(t).replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w.length>2&&!['the','and','feat','from','original','cast','broadway'].includes(w));
+  const STOP=['the','and','feat','from','original','cast','broadway','no','op','of','in','on','to','me','my','an','at','by','is','it','or'];
+  const words=t=>fold(t).replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w.length>=2&&!STOP.includes(w));   // IU처럼 두 글자 이름도 포함
   async function findAppleTrack(title, artist, searchUrl){
     try{
       const m=/[?&]term=([^&]+)/.exec(searchUrl); if(!m) return;
       const term=decodeURIComponent(m[1].replace(/\+/g,' '));
       const sr=await (await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(fold(term))+'&country=us&entity=song&limit=25')).json();
-      const want=norm(title), tw=[...new Set(words(term))], aw=words(artist);
-      const bad=/remix|karaoke|instrumental|8d|sped up|slowed|cover|tribute|lullaby|music box|ringtone|meditation|sleep|study|\blive\b|acoustic|guitar|\bhour|relax|lo-?fi|8-bit|version\)|edit\)/i;
+      const want=norm(title), tw=[...new Set(words(term))], aw=words(artist), titleW=words(want);
+      const bad=/remix|karaoke|instrumental|8d|sped up|slowed|cover|tribute|lullaby|music box|ringtone|meditation|sleep|study|sing-?a-?long|\blive\b|acoustic|guitar|\bhour|relax|lo-?fi|8-bit|version\)|edit\)/i;
       let best=null, bestScore=-99;
       (sr.results||[]).forEach((x,i)=>{
         const hay=' '+norm(x.trackName+' '+x.artistName+' '+(x.collectionName||''))+' ';
         const an=norm(x.artistName);
-        const hit=tw.filter(w=>hay.includes(w)).length;
+        const has=(str,w)=>w.length<=3?(' '+str+' ').includes(' '+w+' '):str.includes(w);   // 짧은 단어는 단어 단위로만 비교
+        const hit=tw.filter(w=>has(hay,w)).length;
         let sc=hit*2;
-        if(hit<Math.max(2,tw.length-1)) sc-=20;                    // 검색어 단어가 대부분 들어 있어야 함
-        if(aw.length && !aw.some(w=>hay.includes(w))) sc-=20;      // 아티스트(작곡가) 이름이 어딘가 있어야 함
-        const inA=aw.filter(w=>an.includes(w)).length;
+        const titleOk=titleW.length>0&&titleW.every(w=>has(hay,w));   // 곡명 단어가 모두 있거나
+        if(!titleOk && hit<(tw.length<=2?tw.length:tw.length-1)) sc-=20;   // 검색어 단어가 거의 다 있어야 함
+        if(aw.length && !aw.some(w=>has(hay,w))) sc-=20;      // 아티스트(작곡가) 이름이 어딘가 있어야 함
+        const inA=aw.filter(w=>has(an,w)).length;
         if(aw.length&&inA===aw.length) sc+=3; else if(inA>0) sc-=10; // 이름 일부만 같은 다른 아티스트 제외
         if(norm(x.trackName)===want) sc+=4;
         if(bad.test(x.trackName+' '+x.collectionName+' '+x.artistName)&&!bad.test(title)) sc-=8;
@@ -848,6 +855,26 @@
     }
   }
   if(SYNC_URL){ loadNews(); setInterval(loadNews,30*60*1000); }
+
+  /* PC에서는 Apple Music 버튼이 웹사이트 대신 Apple Music 앱을 엶 (itms:// 주소, Windows·Mac 앱이 받음)
+     아이폰·안드로이드는 지금처럼 https 링크 그대로 (아이폰은 Music 앱이 자동으로 엶) */
+  (function(){
+    const ua=navigator.userAgent;
+    const mobile=/iPhone|iPad|iPod|Android/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+    if(mobile) return;
+    const am=document.getElementById('songAM'), web=document.getElementById('songAMWeb');
+    web.hidden=false;
+    am.title='Apple Music 앱에서 열기';
+    am.addEventListener('click',e=>{
+      const href=am.getAttribute('href')||''; web.href=href;
+      if(!/^https:\/\/music\.apple\.com\//.test(href)) return;
+      e.preventDefault();
+      const u=new URL(href); u.searchParams.set('app','music');
+      window.location.href='itms://'+u.host+u.pathname+u.search;
+    });
+    // 곡 링크가 바뀌면 '웹에서 열기'도 같은 곳을 가리키게
+    new MutationObserver(()=>{ web.href=am.getAttribute('href'); }).observe(am,{attributes:true,attributeFilter:['href']});
+  })();
 </script>
 </body>
 </html>
