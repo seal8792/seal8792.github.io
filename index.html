@@ -265,9 +265,9 @@
         </div>
         <div class="music-btns">
           <a class="btn" id="songYT" href="https://www.youtube.com/results?search_query=Seasons+of+Love+Rent+original+cast" target="_blank" rel="noopener noreferrer">▶ YouTube</a>
-          <a class="btn am" id="songAM" href="https://music.apple.com/kr/search?term=Seasons%20of%20Love%20Rent" target="_blank" rel="noopener noreferrer">♪ Apple Music</a>
+          <a class="btn am" id="songAM" href="https://music.apple.com/us/search?term=Seasons%20of%20Love%20Rent" target="_blank" rel="noopener noreferrer">♪ Apple Music</a>
         </div>
-        <a class="am-web" id="songAMWeb" href="https://music.apple.com/kr/search?term=Seasons%20of%20Love%20Rent" target="_blank" rel="noopener noreferrer" hidden>Apple Music 웹에서 열기 ↗</a>
+        <a class="am-web" id="songAMWeb" href="https://music.apple.com/us/search?term=Seasons%20of%20Love%20Rent" target="_blank" rel="noopener noreferrer" hidden>Apple Music 웹에서 열기 ↗</a>
         <!--MUSIC-END-->
       </div>
 
@@ -778,7 +778,7 @@
       document.getElementById('songArtist').textContent=r[4]||'';
       document.getElementById('songWhy').textContent=r[5]||'';
       if(r[6]) document.getElementById('songYT').href=r[6];
-      if(r[7]) document.getElementById('songAM').href=r[7];
+      if(r[7]) document.getElementById('songAM').href=r[7].replace('music.apple.com/kr/','music.apple.com/us/');   // 미국 계정 기준
       findAppleTrack(r[3]||'', r[4]||'', r[7]||'');
     }catch(e){ /* 시트를 못 읽으면 기본 곡을 그대로 보여 줌 */ }
   }
@@ -792,7 +792,7 @@
     try{
       const m=/[?&]term=([^&]+)/.exec(searchUrl); if(!m) return;
       const term=decodeURIComponent(m[1].replace(/\+/g,' '));
-      // 한국 스토어 검색은 곡을 돌려주지 않아서 미국 스토어에서 찾은 뒤, 한국에 있는 곡만 고름
+      // Apple Music 미국 계정 기준: 미국 스토어에서 찾아 미국 곡 페이지(music.apple.com/us/...)로 연결
       const q=[term];
       const en=/\(([^)]*[a-z][^)]*)\)/i.exec(title);                  // '음악의 신 (God of Music)'처럼 한글 곡명이면 괄호 속 영어로도 찾음
       if(/[가-힣]/.test(term) && en) q.push(words(artist).join(' ')+' '+en[1]);
@@ -824,19 +824,14 @@
         sc-=i*0.1;
         return {x,sc,titleOk};
       }).sort((p,q)=>q.sc-p.sc);
-      // 점수가 충분한 후보 → 없으면 곡명이 맞는 후보까지, 위에서부터 15개를 한국 스토어에서 한 번에 확인
+      // 점수가 충분한 후보 → 없으면 곡명이 맞는 후보까지 중 가장 잘 맞는 곡 (미국 계정이라 미국 스토어 곡을 그대로 사용)
       let cands=scored.filter(c=>c.sc>=0);
       if(!cands.length) cands=scored.filter(c=>c.titleOk&&c.sc>-15);
-      cands=cands.slice(0,15);
-      if(!cands.length) return;   // 확실한 곡이 없으면 검색 링크 유지
-      const lr=await (await fetch('https://itunes.apple.com/lookup?id='+cands.map(c=>c.x.trackId).join(',')+'&country=kr')).json();
-      const inKR=new Map((lr.results||[]).filter(r=>r.trackViewUrl).map(r=>[r.trackId,r]));
-      const pick=cands.find(c=>inKR.has(c.x.trackId)); if(!pick) return;   // 한국 Apple Music에 있는 첫 후보
-      const kr=inKR.get(pick.x.trackId);
-      let url=kr.trackViewUrl.replace(/([?&])uo=\d+&?/,'$1').replace(/[?&]$/,'');
-      if(!/[?&]i=/.test(url)) url+=(url.includes('?')?'&':'?')+'i='+kr.trackId;
+      const pick=cands.find(c=>c.x.trackViewUrl); if(!pick) return;   // 확실한 곡이 없으면 검색 링크 유지
+      let url=pick.x.trackViewUrl.replace(/([?&])uo=\d+&?/,'$1').replace(/[?&]$/,'');
+      if(!/[?&]i=/.test(url)) url+=(url.includes('?')?'&':'?')+'i='+pick.x.trackId;
       document.getElementById('songAM').href=url;
-      return kr;
+      return pick.x;
     }catch(e){ /* 검색 링크 그대로 사용 */ }
   }
   loadMusic();
